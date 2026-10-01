@@ -24,6 +24,7 @@ import {
   SEED_ROUTE_STOPS,
   SEED_FUEL_PRICES,
   VEHICLE_PROFILES,
+  POPULAR_LOCATIONS,
 } from '../data/seedTransitData';
 
 export interface PlanJourneyParams {
@@ -71,6 +72,62 @@ export function calculateWalkMinutes(distanceKm: number): number {
 }
 
 /**
+ * Resolves a human-friendly name for arbitrary clicked/GPS coordinates in Colombo.
+ */
+export function getNearestLocationName(lat: number, lng: number): string {
+  // 1. Check if very close to a popular landmark (< 400m)
+  for (const loc of POPULAR_LOCATIONS) {
+    const d = haversineDistance(lat, lng, loc.lat, loc.lng);
+    if (d <= 0.4) {
+      return loc.name;
+    }
+  }
+
+  // 2. Check if close to a verified Metro halt (< 500m)
+  const validStops = SEED_STOPS.filter((s) => s.lat !== null && s.lng !== null);
+  let closestStop: Stop | null = null;
+  let minStopDist = 999;
+  for (const s of validStops) {
+    const d = haversineDistance(lat, lng, s.lat!, s.lng!);
+    if (d < minStopDist) {
+      minStopDist = d;
+      closestStop = s;
+    }
+  }
+
+  if (closestStop && minStopDist <= 0.6) {
+    return `Near ${closestStop.nameEn} (${Math.round(minStopDist * 1000)}m)`;
+  }
+
+  // 3. Fallback to Colombo District Ward/Neighbourhood approximation based on geo boundaries
+  if (lat >= 6.925 && lat <= 6.945 && lng >= 6.835 && lng <= 6.865) return 'Colombo Fort / Pettah Area';
+  if (lat >= 6.905 && lat <= 6.925 && lng >= 6.845 && lng <= 6.865) return 'Kollupitiya / Galle Face';
+  if (lat >= 6.885 && lat <= 6.905 && lng >= 6.850 && lng <= 6.868) return 'Bambalapitiya / Havelock';
+  if (lat >= 6.865 && lat <= 6.885 && lng >= 6.855 && lng <= 6.875) return 'Wellawatta / Pamankada';
+  if (lat >= 6.845 && lat <= 6.865 && lng >= 6.860 && lng <= 6.880) return 'Dehiwala / Zoo Road';
+  if (lat >= 6.825 && lat <= 6.845 && lng >= 6.860 && lng <= 6.885) return 'Mount Lavinia';
+  if (lat >= 6.770 && lat <= 6.820 && lng >= 6.875 && lng <= 6.905) return 'Moratuwa / Katubedda';
+  if (lat >= 6.700 && lat <= 6.750 && lng >= 6.890 && lng <= 6.925) return 'Panadura Area';
+  if (lat >= 6.905 && lat <= 6.925 && lng >= 6.870 && lng <= 6.895) return 'Borella / Ward Place';
+  if (lat >= 6.895 && lat <= 6.915 && lng >= 6.890 && lng <= 6.915) return 'Rajagiriya / Welikada';
+  if (lat >= 6.885 && lat <= 6.910 && lng >= 6.910 && lng <= 6.935) return 'Battaramulla / Sethsiripaya';
+  if (lat >= 6.895 && lat <= 6.920 && lng >= 6.940 && lng <= 6.980) return 'Malabe / IT Park';
+  if (lat >= 6.865 && lat <= 6.885 && lng >= 6.980 && lng <= 7.000) return 'Athurugiriya / Millennium City';
+  if (lat >= 6.855 && lat <= 6.875 && lng >= 6.885 && lng <= 6.915) return 'Nugegoda / Delkanda';
+  if (lat >= 6.835 && lat <= 6.855 && lng >= 6.915 && lng <= 6.945) return 'Maharagama Town';
+  if (lat >= 6.830 && lat <= 6.850 && lng >= 6.955 && lng <= 7.010) return 'Kottawa / Makumbura MMC';
+  if (lat >= 6.945 && lat <= 6.970 && lng >= 6.875 && lng <= 6.910) return 'Peliyagoda / Kelani Bridge';
+  if (lat >= 6.965 && lat <= 6.985 && lng >= 6.900 && lng <= 6.930) return 'Kelaniya Campus / Dalugama';
+  if (lat >= 6.985 && lat <= 7.020 && lng >= 6.920 && lng <= 6.970) return 'Kiribathgoda / Kadawatha';
+  if (lat >= 6.975 && lat <= 7.005 && lng >= 6.880 && lng <= 6.910) return 'Wattala / Hendala';
+  if (lat >= 7.030 && lat <= 7.085 && lng >= 6.880 && lng <= 6.910) return 'Kandana / Ja-Ela';
+  if (lat >= 7.085 && lat <= 7.120 && lng >= 6.890 && lng <= 6.930) return 'Ekala Industrial Area';
+  if (lat >= 6.780 && lat <= 6.820 && lng >= 6.910 && lng <= 6.960) return 'Piliyandala / Kesbewa';
+
+  return `Point (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+}
+
+/**
  * Finds candidate stops with known coordinates sorted by distance.
  * Expand radius progressively: 500m -> 800m -> 1200m -> 2500m.
  */
@@ -114,12 +171,91 @@ function interpolateCoordinates(
   const coords: Array<[number, number]> = [];
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
-    // Add slight natural curve
     const lat = startLat + (endLat - startLat) * t;
     const lng = startLng + (endLng - startLng) * t;
-    coords.push([lat, lng]);
+    coords.push([Number(lat.toFixed(5)), Number(lng.toFixed(5))]);
   }
   return coords;
+}
+
+/**
+ * Builds rich, continuous polyline coordinates along verified stops of a Metro route.
+ */
+export function buildRoutePathCoordinates(
+  routeId: string,
+  fromStopId: string,
+  toStopId: string,
+  fallbackStart: [number, number],
+  fallbackEnd: [number, number]
+): Array<[number, number]> {
+  const routeStops = SEED_ROUTE_STOPS.filter(
+    (rs) => rs.routeId === routeId && rs.directionId === 0
+  ).sort((a, b) => a.stopSequence - b.stopSequence);
+
+  const fromIdx = routeStops.findIndex((rs) => rs.stopId === fromStopId);
+  const toIdx = routeStops.findIndex((rs) => rs.stopId === toStopId);
+
+  let stopSlice: RouteStop[] = [];
+
+  if (fromIdx !== -1 && toIdx !== -1) {
+    if (fromIdx <= toIdx) {
+      stopSlice = routeStops.slice(fromIdx, toIdx + 1);
+    } else {
+      const route = SEED_ROUTES.find((r) => r.id === routeId);
+      if (route?.isCircular) {
+        const total = routeStops.length;
+        const forwardCount = (toIdx - fromIdx + total) % total;
+        for (let i = 0; i <= forwardCount; i++) {
+          const idx = (fromIdx + i) % total;
+          stopSlice.push(routeStops[idx]);
+        }
+      } else {
+        stopSlice = routeStops.slice(toIdx, fromIdx + 1).reverse();
+      }
+    }
+  }
+
+  const validPoints: Array<[number, number]> = [];
+
+  // Start with board stop coordinate or fallback
+  validPoints.push(fallbackStart);
+
+  stopSlice.forEach((rs) => {
+    const stop = SEED_STOPS.find((s) => s.id === rs.stopId);
+    if (stop && stop.lat !== null && stop.lng !== null) {
+      const pt: [number, number] = [stop.lat, stop.lng];
+      const last = validPoints[validPoints.length - 1];
+      if (!last || Math.abs(last[0] - pt[0]) > 0.0001 || Math.abs(last[1] - pt[1]) > 0.0001) {
+        validPoints.push(pt);
+      }
+    }
+  });
+
+  // End with alight stop coordinate or fallback
+  const last = validPoints[validPoints.length - 1];
+  if (!last || Math.abs(last[0] - fallbackEnd[0]) > 0.0001 || Math.abs(last[1] - fallbackEnd[1]) > 0.0001) {
+    validPoints.push(fallbackEnd);
+  }
+
+  // If we have at least 2 points, interpolate between any distant hops
+  if (validPoints.length >= 2) {
+    const smoothed: Array<[number, number]> = [];
+    for (let i = 0; i < validPoints.length - 1; i++) {
+      const p1 = validPoints[i];
+      const p2 = validPoints[i + 1];
+      const dist = haversineDistance(p1[0], p1[1], p2[0], p2[1]);
+      if (dist > 1.8) {
+        const sub = interpolateCoordinates(p1[0], p1[1], p2[0], p2[1], 4);
+        smoothed.push(...sub.slice(0, -1));
+      } else {
+        smoothed.push(p1);
+      }
+    }
+    smoothed.push(validPoints[validPoints.length - 1]);
+    return smoothed;
+  }
+
+  return interpolateCoordinates(fallbackStart[0], fallbackStart[1], fallbackEnd[0], fallbackEnd[1], 10);
 }
 
 /**
@@ -349,12 +485,13 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
       5
     );
 
-    const transitCoords: Array<[number, number]> = [
+    const transitCoords = buildRoutePathCoordinates(
+      best.route.id,
+      best.boardStop.id,
+      best.alightStop.id,
       [best.boardStop.lat || originLat, best.boardStop.lng || originLng],
-      ...best.intermediateStops
-        .filter((s) => s.lat !== null && s.lng !== null)
-        .map((s) => [s.lat!, s.lng!] as [number, number]),
-    ];
+      [best.alightStop.lat || destLat, best.alightStop.lng || destLng]
+    );
 
     const walk2Coords: Array<[number, number]> = interpolateCoordinates(
       best.alightStop.lat || destLat,
@@ -485,6 +622,14 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
     const t1 = baseTimeStr;
     const t5 = formatTimeWithOffset(t1, totalMin);
 
+    const altTransitCoords = buildRoutePathCoordinates(
+      alt.route.id,
+      alt.boardStop.id,
+      alt.alightStop.id,
+      [alt.boardStop.lat || originLat, alt.boardStop.lng || originLng],
+      [alt.alightStop.lat || destLat, alt.alightStop.lng || destLng]
+    );
+
     const legs: JourneyLeg[] = [
       {
         id: 'alt_leg_1',
@@ -495,6 +640,7 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
         arrivalTime: formatTimeWithOffset(t1, walk1Min),
         durationMin: walk1Min,
         distanceKm: Number(alt.walkToStopKm.toFixed(2)),
+        pathCoordinates: interpolateCoordinates(originLat, originLng, alt.boardStop.lat || originLat, alt.boardStop.lng || originLng, 4),
         instructions: `Walk to ${alt.boardStop.nameEn}`,
         status: 'SCHEDULED',
         source: 'Walking estimation',
@@ -513,6 +659,7 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
         durationMin: transitMin,
         distanceKm: Number(alt.transitDistKm.toFixed(1)),
         intermediateStops: alt.intermediateStops.map((s) => ({ id: s.id, name: s.nameEn, lat: s.lat, lng: s.lng })),
+        pathCoordinates: altTransitCoords,
         instructions: `Take Metro ${alt.route.publicCode} to ${alt.alightStop.nameEn}`,
         status: 'SCHEDULED',
         source: 'LMT Timetable Schedule',
@@ -526,6 +673,7 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
         arrivalTime: t5,
         durationMin: walk2Min,
         distanceKm: Number(alt.walkFromStopKm.toFixed(2)),
+        pathCoordinates: interpolateCoordinates(alt.alightStop.lat || destLat, alt.alightStop.lng || destLng, destLat, destLng, 4),
         instructions: `Walk to ${destName}`,
         status: 'SCHEDULED',
         source: 'Walking estimation',
@@ -587,6 +735,22 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
           const t1 = baseTimeStr;
           const tArr = formatTimeWithOffset(t1, totalMin);
 
+          const trTransitCoords1 = buildRoutePathCoordinates(
+            route1.id,
+            oCandidate.stop.id,
+            hubStop.id,
+            [oCandidate.stop.lat || originLat, oCandidate.stop.lng || originLng],
+            [hubStop.lat || originLat, hubStop.lng || originLng]
+          );
+
+          const trTransitCoords2 = buildRoutePathCoordinates(
+            route2.id,
+            hubStop.id,
+            dCandidate.stop.id,
+            [hubStop.lat || destLat, hubStop.lng || destLng],
+            [dCandidate.stop.lat || destLat, dCandidate.stop.lng || destLng]
+          );
+
           const transferLegs: JourneyLeg[] = [
             {
               id: 'tr_leg_1',
@@ -597,6 +761,7 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
               arrivalTime: formatTimeWithOffset(t1, walk1),
               durationMin: walk1,
               distanceKm: Number(oCandidate.distanceKm.toFixed(2)),
+              pathCoordinates: interpolateCoordinates(originLat, originLng, oCandidate.stop.lat || originLat, oCandidate.stop.lng || originLng, 4),
               instructions: `Walk to ${oCandidate.stop.nameEn}`,
               status: 'SCHEDULED',
               source: 'Walking estimation',
@@ -614,6 +779,7 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
               arrivalTime: formatTimeWithOffset(t1, walk1 + 4 + transit1),
               durationMin: transit1,
               distanceKm: 8.5,
+              pathCoordinates: trTransitCoords1,
               instructions: `Board ${route1.publicCode} to ${hubStop.nameEn}`,
               status: 'LIVE',
               source: 'LMT Realtime',
@@ -631,6 +797,7 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
               arrivalTime: formatTimeWithOffset(t1, walk1 + 4 + transit1 + transferWait + transit2),
               durationMin: transit2,
               distanceKm: 7.2,
+              pathCoordinates: trTransitCoords2,
               instructions: `Transfer at ${hubStop.nameEn} to ${route2.publicCode}. Ride to ${dCandidate.stop.nameEn}.`,
               status: 'SCHEDULED',
               source: 'LMT Schedule',
@@ -644,6 +811,7 @@ export function planJourney(params: PlanJourneyParams): Journey[] {
               arrivalTime: tArr,
               durationMin: walk2,
               distanceKm: Number(dCandidate.distanceKm.toFixed(2)),
+              pathCoordinates: interpolateCoordinates(dCandidate.stop.lat || destLat, dCandidate.stop.lng || destLng, destLat, destLng, 4),
               instructions: `Walk to ${destName}`,
               status: 'SCHEDULED',
               source: 'Walking estimation',

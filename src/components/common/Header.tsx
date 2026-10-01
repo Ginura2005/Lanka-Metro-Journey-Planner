@@ -1,5 +1,7 @@
 /**
  * Application Header & Navigation Bar
+ * Faithfully matches Stitch design with Lanka Metro brand SVG,
+ * network health status pill, and responsive tab navigation.
  */
 
 import React from 'react';
@@ -39,214 +41,169 @@ export const Header: React.FC<HeaderProps> = ({
   activeAlertCount = 3,
 }) => {
   return (
-    <header className="bg-slate-900 text-white border-b border-slate-800 sticky top-0 z-50 shadow-md">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6">
+    <header className="sticky top-0 left-0 right-0 z-50 bg-white/90 backdrop-blur-xl border-b border-slate-200/80 shadow-[0_1px_8px_rgba(0,0,0,0.04)]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="flex items-center justify-between h-16">
           {/* Logo & Identity */}
           <div
-            className="flex items-center gap-2.5 cursor-pointer group"
+            className="flex items-center gap-3 cursor-pointer select-none"
             onClick={() => setActiveTab('plan')}
           >
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-amber-500 flex items-center justify-center shadow-lg shadow-blue-500/20 group-hover:scale-105 transition-transform">
-              <span className="text-xl">🚌</span>
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-lg tracking-tight bg-gradient-to-r from-white via-slate-100 to-blue-200 bg-clip-text text-transparent">
-                  Lanka Metro
-                </span>
-                <span className="bg-blue-500/20 text-blue-300 border border-blue-400/30 text-[10px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider">
-                  LMT
-                </span>
-              </div>
-              <p className="text-[11px] text-slate-400 font-medium hidden sm:block">
-                Colombo Metropolitan Transit & Journey Planner
-              </p>
-            </div>
+            <svg className="h-10 w-auto" viewBox="0 0 160 48" fill="none">
+              <rect x="4" y="6" width="36" height="36" rx="10" fill="#006A4E"/>
+              <path d="M14 17C14 14.7909 15.7909 13 18 13H26C28.2091 13 30 14.7909 30 17V30C30 31.6569 28.6569 33 27 33H29C29.5523 33 30 33.4477 30 34V35C30 35.5523 29.5523 36 29 36H27C26.4477 36 26 35.5523 26 35V33H18V35C18 35.5523 17.5523 36 17 36H15C14.4477 36 14 35.5523 14 35V34C14 33.4477 14.4477 33 15 33H17C15.3431 33 14 31.6569 14 30V17Z" fill="white"/>
+              <rect x="16.5" y="16.5" width="11" height="6.5" rx="1.5" fill="#006A4E"/>
+              <circle cx="18" cy="28.5" r="1.5" fill="#006A4E"/>
+              <circle cx="26" cy="28.5" r="1.5" fill="#006A4E"/>
+              <rect x="20.5" y="27.5" width="3" height="1.5" rx="0.75" fill="#006A4E"/>
+              <path d="M7 39L37 39" stroke="#EAB308" stroke-width="2.5" stroke-linecap="round"/>
+              <text x="48" y="24" fill="#0F172A" font-family="Plus Jakarta Sans, sans-serif" font-size="15" font-weight="800" letter-spacing="-0.5">LANKA METRO</text>
+              <text x="48" y="37" fill="#006A4E" font-family="Plus Jakarta Sans, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.2">COLOMBO TRANSIT</text>
+            </svg>
           </div>
 
           {/* Main Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1 bg-slate-800/60 p-1 rounded-xl border border-slate-700/60">
+          <nav className="hidden xl:flex items-center gap-1">
             <button
               onClick={() => setActiveTab('plan')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'plan'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                  ? 'bg-[#006a4e] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <Compass className="w-4 h-4" />
-              <span>Plan Journey</span>
+              Plan Journey
             </button>
 
             <button
               onClick={() => setActiveTab('routes')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'routes'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                  ? 'bg-[#006a4e] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <RouteIcon className="w-4 h-4" />
-              <span>Metro Routes</span>
+              Routes
             </button>
 
             <button
               onClick={() => setActiveTab('stops')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'stops'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                  ? 'bg-[#006a4e] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <MapPin className="w-4 h-4" />
-              <span>Nearby Stops</span>
+              Nearby Stops
             </button>
 
             <button
               onClick={() => setActiveTab('live')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'live'
-                  ? 'bg-emerald-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                  ? 'bg-[#006a4e] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <Radio className="w-4 h-4 text-emerald-400 animate-pulse" />
-              <span>Live Map</span>
+              Live Network
             </button>
 
             <button
               onClick={() => setActiveTab('alerts')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all relative ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all relative ${
                 activeTab === 'alerts'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                  ? 'bg-[#006a4e] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <Bell className="w-4 h-4" />
-              <span>Alerts</span>
+              Alerts
               {activeAlertCount > 0 && (
-                <span className="w-2 h-2 rounded-full bg-amber-400"></span>
+                <span className="ml-1 px-1.5 py-0.2 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                  {activeAlertCount}
+                </span>
               )}
             </button>
 
             <button
               onClick={() => setActiveTab('favorites')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'favorites'
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                  ? 'bg-[#006a4e] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
             >
-              <Bookmark className="w-4 h-4" />
-              <span>Saved</span>
+              Saved
             </button>
 
             <button
               onClick={() => setActiveTab('admin')}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 activeTab === 'admin'
-                  ? 'bg-indigo-600 text-white shadow-sm'
-                  : 'text-slate-300 hover:text-white hover:bg-slate-700/50'
+                  ? 'bg-slate-900 text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
               }`}
-              title="Transit GIS & Data Verification Dashboard"
             >
-              <ShieldCheck className="w-4 h-4 text-amber-400" />
-              <span>Admin</span>
+              Data Admin
             </button>
           </nav>
 
-          {/* Quick Settings: Language & Vehicle */}
-          <div className="flex items-center gap-2">
-            {/* Language Selector */}
-            <div className="relative flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700">
-              <Globe className="w-3.5 h-3.5 text-slate-400 ml-1.5 mr-1" />
-              <select
-                value={language}
-                onChange={(e) => setLanguage(e.target.value as Language)}
-                className="bg-transparent text-xs text-slate-200 font-medium focus:outline-none pr-1 cursor-pointer"
-                title="Select Language"
-              >
-                <option value="en" className="bg-slate-800 text-white">EN</option>
-                <option value="si" className="bg-slate-800 text-white">සිංහල</option>
-                <option value="ta" className="bg-slate-800 text-white">தமிழ்</option>
-              </select>
+          {/* Right Status Pill & Language Controls */}
+          <div className="flex items-center gap-3">
+            {/* Colombo Network Health Pill */}
+            <div className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200/80 text-xs font-medium">
+              <span className="relative flex h-2 w-2">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-600"></span>
+              </span>
+              <span className="font-semibold text-[11px] tracking-wide">
+                Colombo Network: Normal Operations
+              </span>
             </div>
 
-            {/* Vehicle Profile Selector for Driving Fuel Cost Fallback */}
-            <div className="hidden lg:flex items-center bg-slate-800 rounded-lg p-1 border border-slate-700" title="Vehicle Fuel Preset for Driving Fallback">
-              <Fuel className="w-3.5 h-3.5 text-amber-400 ml-1.5 mr-1" />
+            {/* Language Switcher */}
+            <div className="flex items-center bg-slate-100 rounded-lg p-0.5 text-xs font-semibold text-slate-700">
+              <button
+                onClick={() => setLanguage('en')}
+                className={`px-2 py-0.5 rounded transition-colors ${
+                  language === 'en' ? 'bg-[#006a4e] text-white shadow-xs' : 'hover:text-slate-900'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                onClick={() => setLanguage('si')}
+                className={`px-2 py-0.5 rounded transition-colors ${
+                  language === 'si' ? 'bg-[#006a4e] text-white shadow-xs' : 'hover:text-slate-900'
+                }`}
+              >
+                SI
+              </button>
+              <button
+                onClick={() => setLanguage('ta')}
+                className={`px-2 py-0.5 rounded transition-colors ${
+                  language === 'ta' ? 'bg-[#006a4e] text-white shadow-xs' : 'hover:text-slate-900'
+                }`}
+              >
+                TA
+              </button>
+            </div>
+
+            {/* Fuel Profile Quick Selector */}
+            <div className="hidden lg:flex items-center bg-slate-100 rounded-lg p-1 text-xs" title="Fallback vehicle fuel efficiency">
+              <Fuel className="w-3.5 h-3.5 text-amber-600 ml-1 mr-1" />
               <select
                 value={selectedVehicleId}
                 onChange={(e) => setSelectedVehicleId(e.target.value)}
-                className="bg-transparent text-xs text-slate-200 font-medium focus:outline-none pr-2 cursor-pointer max-w-[140px] truncate"
+                className="bg-transparent text-slate-700 font-medium focus:outline-none pr-1 cursor-pointer"
               >
                 {VEHICLE_PROFILES.map((v) => (
-                  <option key={v.id} value={v.id} className="bg-slate-800 text-white">
+                  <option key={v.id} value={v.id} className="bg-white text-slate-900">
                     {v.name.split(' (')[0]}
                   </option>
                 ))}
               </select>
             </div>
           </div>
-        </div>
-
-        {/* Mobile Navigation Bar */}
-        <div className="md:hidden flex items-center justify-around py-2 border-t border-slate-800/80 text-[11px]">
-          <button
-            onClick={() => setActiveTab('plan')}
-            className={`flex flex-col items-center gap-1 font-medium ${
-              activeTab === 'plan' ? 'text-blue-400' : 'text-slate-400'
-            }`}
-          >
-            <Compass className="w-4 h-4" />
-            <span>Plan</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('routes')}
-            className={`flex flex-col items-center gap-1 font-medium ${
-              activeTab === 'routes' ? 'text-blue-400' : 'text-slate-400'
-            }`}
-          >
-            <RouteIcon className="w-4 h-4" />
-            <span>Routes</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('stops')}
-            className={`flex flex-col items-center gap-1 font-medium ${
-              activeTab === 'stops' ? 'text-blue-400' : 'text-slate-400'
-            }`}
-          >
-            <MapPin className="w-4 h-4" />
-            <span>Nearby</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('live')}
-            className={`flex flex-col items-center gap-1 font-medium ${
-              activeTab === 'live' ? 'text-emerald-400' : 'text-slate-400'
-            }`}
-          >
-            <Radio className="w-4 h-4" />
-            <span>Live</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('alerts')}
-            className={`flex flex-col items-center gap-1 font-medium relative ${
-              activeTab === 'alerts' ? 'text-blue-400' : 'text-slate-400'
-            }`}
-          >
-            <Bell className="w-4 h-4" />
-            <span>Alerts</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('admin')}
-            className={`flex flex-col items-center gap-1 font-medium ${
-              activeTab === 'admin' ? 'text-amber-400' : 'text-slate-400'
-            }`}
-          >
-            <ShieldCheck className="w-4 h-4" />
-            <span>Admin</span>
-          </button>
         </div>
       </div>
     </header>
