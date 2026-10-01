@@ -1,0 +1,6 @@
+{
+  "name": "Lanka Metro Journey Planner",
+  "description": "Smart Colombo journey planner prioritizing Sri Lanka's new Lanka Metro Transit (LMT) network with driving fallback and fuel estimates.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
