@@ -29,6 +29,7 @@ export const LiveTrackerView: React.FC<LiveTrackerViewProps> = ({ routes }) => {
   );
   const [selectedRouteFilter, setSelectedRouteFilter] = useState<string>('ALL');
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [mobileTab, setMobileTab] = useState<'map' | 'fleet'>('map');
 
   // Poll live fleet updates every 5 seconds
   useEffect(() => {
@@ -49,7 +50,7 @@ export const LiveTrackerView: React.FC<LiveTrackerViewProps> = ({ routes }) => {
   );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
       {/* Top Banner */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -84,7 +85,7 @@ export const LiveTrackerView: React.FC<LiveTrackerViewProps> = ({ routes }) => {
       </div>
 
       {/* Corridor Filter Strip */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs no-scrollbar">
         <button
           onClick={() => setSelectedRouteFilter('ALL')}
           className={`px-3 py-1.5 rounded-xl font-bold transition-colors whitespace-nowrap ${
@@ -112,10 +113,32 @@ export const LiveTrackerView: React.FC<LiveTrackerViewProps> = ({ routes }) => {
         ))}
       </div>
 
+      {/* Mobile Segmented Switcher (< lg) */}
+      <div className="lg:hidden flex items-center p-1 bg-slate-200/80 rounded-2xl">
+        <button
+          type="button"
+          onClick={() => setMobileTab('map')}
+          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+            mobileTab === 'map' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+          }`}
+        >
+          <span>🗺️ Live Network Map</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('fleet')}
+          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+            mobileTab === 'fleet' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+          }`}
+        >
+          <span>🚌 Active Buses ({filteredVehicles.length})</span>
+        </button>
+      </div>
+
       {/* Main Map + Fleet Table */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Map View */}
-        <div className="lg:col-span-8 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs h-[520px] relative">
+        <div className={`lg:col-span-8 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-2xs h-[420px] sm:h-[480px] lg:h-[520px] relative ${mobileTab === 'fleet' ? 'hidden lg:block' : 'block'}`}>
           <TransitMap
             showAllRoutes={true}
             showLiveVehicles={true}
@@ -125,7 +148,7 @@ export const LiveTrackerView: React.FC<LiveTrackerViewProps> = ({ routes }) => {
         </div>
 
         {/* Right Active Buses Sidebar */}
-        <div className="lg:col-span-4 space-y-3 max-h-[520px] overflow-y-auto pr-1">
+        <div className={`lg:col-span-4 space-y-3 max-h-[520px] overflow-y-auto pr-1 ${mobileTab === 'map' ? 'hidden lg:block' : 'block'}`}>
           <div className="text-xs font-bold text-slate-500 uppercase tracking-wider px-1">
             Tracking {filteredVehicles.length} Active Metro Vehicles
           </div>

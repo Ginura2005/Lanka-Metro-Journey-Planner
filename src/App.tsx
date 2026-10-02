@@ -25,6 +25,13 @@ import {
   INITIAL_AUDIT_LOGS,
   INITIAL_SAVED_PLACES,
 } from './data/seedTransitData';
+import {
+  Compass,
+  Route as RouteIcon,
+  MapPin,
+  Radio,
+  Menu,
+} from 'lucide-react';
 import { Header, ActiveTab, Language } from './components/common/Header';
 import { JourneyPlannerView } from './components/journey/JourneyPlannerView';
 import { RouteExplorer } from './components/routes/RouteExplorer';
@@ -39,6 +46,7 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('plan');
   const [language, setLanguage] = useState<Language>('en');
   const [selectedVehicleId, setSelectedVehicleId] = useState('petrol_car');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   // Application Data States
   const [routes, setRoutes] = useState<Route[]>(SEED_ROUTES);
@@ -188,7 +196,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col text-slate-900 font-sans antialiased">
-      {/* Global Navigation Header */}
+      {/* Global Navigation Header & Mobile Feature Drawer */}
       <Header
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -197,10 +205,13 @@ export default function App() {
         selectedVehicleId={selectedVehicleId}
         setSelectedVehicleId={setSelectedVehicleId}
         activeAlertCount={alerts.filter((a) => a.active).length}
+        isMobileMenuOpen={isMobileMenuOpen}
+        setIsMobileMenuOpen={setIsMobileMenuOpen}
+        onOpenReportModal={() => setIsReportModalOpen(true)}
       />
 
       {/* Main App Content Router */}
-      <main className="flex-1 pb-16">
+      <main className="flex-1 pb-24 lg:pb-16">
         {activeTab === 'plan' && (
           <JourneyPlannerView
             selectedVehicleId={selectedVehicleId}
@@ -276,7 +287,7 @@ export default function App() {
       />
 
       {/* Global Footer */}
-      <footer className="bg-slate-900 text-slate-400 text-xs py-8 border-t border-slate-800">
+      <footer className="bg-slate-900 text-slate-400 text-xs pt-8 pb-24 lg:pb-8 border-t border-slate-800">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 space-y-4">
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2">
@@ -316,6 +327,96 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {/* Mobile Bottom Navigation Bar (Fixed thumb-accessible bar for quick transit hopping) */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] px-2 py-1.5 safe-bottom">
+        <div className="flex items-center justify-around max-w-md mx-auto">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('plan');
+              setIsMobileMenuOpen(false);
+            }}
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all ${
+              activeTab === 'plan' && !isMobileMenuOpen
+                ? 'text-[#006a4e] font-extrabold scale-105'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Compass className="w-5 h-5" />
+            <span className="text-[10px] mt-0.5 font-bold">Plan</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('routes');
+              setIsMobileMenuOpen(false);
+            }}
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all ${
+              activeTab === 'routes' && !isMobileMenuOpen
+                ? 'text-[#006a4e] font-extrabold scale-105'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <RouteIcon className="w-5 h-5" />
+            <span className="text-[10px] mt-0.5 font-bold">Lines</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('stops');
+              setIsMobileMenuOpen(false);
+            }}
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all ${
+              activeTab === 'stops' && !isMobileMenuOpen
+                ? 'text-[#006a4e] font-extrabold scale-105'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <MapPin className="w-5 h-5" />
+            <span className="text-[10px] mt-0.5 font-bold">Near Me</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('live');
+              setIsMobileMenuOpen(false);
+            }}
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all relative ${
+              activeTab === 'live' && !isMobileMenuOpen
+                ? 'text-[#006a4e] font-extrabold scale-105'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <div className="relative">
+              <Radio className="w-5 h-5" />
+              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            </div>
+            <span className="text-[10px] mt-0.5 font-bold">Live</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl transition-all relative ${
+              isMobileMenuOpen || activeTab === 'alerts' || activeTab === 'favorites' || activeTab === 'admin'
+                ? 'text-[#006a4e] font-extrabold scale-105'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <div className="relative">
+              <Menu className="w-5 h-5" />
+              {alerts.filter((a) => a.active).length > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white"></span>
+              )}
+            </div>
+            <span className="text-[10px] mt-0.5 font-bold">Menu</span>
+          </button>
+        </div>
+      </nav>
     </div>
   );
 }

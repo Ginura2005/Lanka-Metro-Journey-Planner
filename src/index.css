@@ -39,6 +39,17 @@
   scrollbar-width: none;
 }
 
+/* Mobile Safe Area & Touch UX */
+.safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+.safe-top {
+  padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+}
+.touch-callout-none {
+  -webkit-touch-callout: none;
+}
+
 /* Custom Leaflet Map styling */
 .leaflet-container {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif !important;

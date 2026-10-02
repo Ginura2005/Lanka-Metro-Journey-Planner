@@ -2,15 +2,51 @@
  * Lanka Metro Transit Map Component
  * Built with Leaflet, customized for Colombo transit geography.
  * Supports interactive map-click picking for Origin & Drop-off,
- * draggable pins, GPS tracking, and complete route visualization.
+ * draggable pins, GPS tracking, road-snapped corridor overlays,
+ * and basemap switcher (Standard, Light, Dark Commuter, Satellite).
  */
 
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import { Journey, Route, Stop, LiveVehicle } from '../../types/transit';
 import { SEED_ROUTES, SEED_STOPS, SEED_ROUTE_STOPS } from '../../data/seedTransitData';
+import { CORRIDOR_GEOMETRIES } from '../../data/corridorGeometries';
 import { getNearestLocationName, formatDuration } from '../../lib/routingEngine';
-import { Navigation, MapPin, Compass, X, Crosshair, Maximize2, Layers, Check } from 'lucide-react';
+import {
+  Navigation,
+  MapPin,
+  Compass,
+  X,
+  Crosshair,
+  Maximize2,
+  Minimize2,
+  Layers,
+  Check,
+  Eye,
+  Sun,
+  Moon,
+} from 'lucide-react';
+
+export type BasemapTheme = 'osm' | 'positron' | 'dark' | 'satellite';
+
+const BASEMAP_URLS: Record<BasemapTheme, { url: string; attribution: string }> = {
+  osm: {
+    url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    attribution: '© OpenStreetMap contributors',
+  },
+  positron: {
+    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    attribution: '© CARTO, © OpenStreetMap contributors',
+  },
+  dark: {
+    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    attribution: '© CARTO, © OpenStreetMap contributors',
+  },
+  satellite: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    attribution: '© Esri, Maxar, Earthstar Geographics',
+  },
+};
 
 interface TransitMapProps {
   journey?: Journey | null;
@@ -51,8 +87,13 @@ export const TransitMap: React.FC<TransitMapProps> = ({
 }) => {
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
+  const tileLayerRef = useRef<L.TileLayer | null>(null);
   const layerGroupRef = useRef<L.LayerGroup | null>(null);
+
   const [networkOverlayActive, setNetworkOverlayActive] = useState(showAllRoutes);
+  const [currentBasemap, setCurrentBasemap] = useState<BasemapTheme>('positron');
+  const [showLayerMenu, setShowLayerMenu] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
 
   const pickModeRef = useRef<'origin' | 'destination' | null>(pickingMode);
   pickModeRef.current = pickingMode;
@@ -60,28 +101,27 @@ export const TransitMap: React.FC<TransitMapProps> = ({
   const onMapPointPickedRef = useRef(onMapPointPicked);
   onMapPointPickedRef.current = onMapPointPicked;
 
-  // Initialize Map
+  // Initialize Leaflet Map
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
-    // Center on Greater Colombo hub
+    // Center on Greater Colombo urban hub
     const map = L.map(mapContainerRef.current, {
-      center: [6.9147, 79.885],
+      center: [6.9147, 79.875],
       zoom: 12,
       zoomControl: false,
       attributionControl: false,
     });
 
-    // Add standard zoom control at bottom-right
     L.control.zoom({ position: 'bottomright' }).addTo(map);
 
-    // OpenStreetMap standard tile layer
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 18,
-      attribution: '© OpenStreetMap contributors',
+    const initialBasemap = BASEMAP_URLS['positron'];
+    const tileLayer = L.tileLayer(initialBasemap.url, {
+      maxZoom: 19,
+      attribution: initialBasemap.attribution,
     }).addTo(map);
+    tileLayerRef.current = tileLayer;
 
-    // Subtle attribution
     L.control
       .attribution({
         position: 'bottomright',
@@ -89,7 +129,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
       })
       .addTo(map);
 
-    // Click handler for interactive location picking
+    // Interactive map click for location picking
     map.on('click', (e: L.LeafletMouseEvent) => {
       const mode = pickModeRef.current;
       if (mode && onMapPointPickedRef.current) {
@@ -103,9 +143,8 @@ export const TransitMap: React.FC<TransitMapProps> = ({
     mapInstanceRef.current = map;
     layerGroupRef.current = layerGroup;
 
-    // Trigger invalidateSize to prevent Leaflet blank tile sizing bugs
     const t1 = setTimeout(() => map.invalidateSize(), 150);
-    const t2 = setTimeout(() => map.invalidateSize(), 600);
+    const t2 = setTimeout(() => map.invalidateSize(), 500);
 
     const handleResize = () => map.invalidateSize();
     window.addEventListener('resize', handleResize);
@@ -119,15 +158,31 @@ export const TransitMap: React.FC<TransitMapProps> = ({
     };
   }, []);
 
-  // Update cursor style when picking mode is enabled
+  // Update Basemap Layer
+  const handleChangeBasemap = (theme: BasemapTheme) => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+
+    if (tileLayerRef.current) {
+      map.removeLayer(tileLayerRef.current);
+    }
+
+    const info = BASEMAP_URLS[theme];
+    const newLayer = L.tileLayer(info.url, {
+      maxZoom: 19,
+      attribution: info.attribution,
+    }).addTo(map);
+
+    tileLayerRef.current = newLayer;
+    setCurrentBasemap(theme);
+    setShowLayerMenu(false);
+  };
+
+  // Cursor style during picking mode
   useEffect(() => {
     const container = mapContainerRef.current;
     if (container) {
-      if (pickingMode) {
-        container.style.cursor = 'crosshair';
-      } else {
-        container.style.cursor = '';
-      }
+      container.style.cursor = pickingMode ? 'crosshair' : '';
     }
   }, [pickingMode]);
 
@@ -140,24 +195,21 @@ export const TransitMap: React.FC<TransitMapProps> = ({
     layerGroup.clearLayers();
     const bounds = L.latLngBounds([]);
 
-    // 1. RENDER COMPLETE JOURNEY ROUTE IF ACTIVE
+    // 1. RENDER COMPLETE ACTIVE JOURNEY ROUTE
     if (journey) {
-      journey.legs.forEach((leg, legIdx) => {
-        const isLastLeg = legIdx === journey.legs.length - 1;
-
+      journey.legs.forEach((leg) => {
         // WALKING LEG
         if (leg.type === 'WALK' && leg.pathCoordinates && leg.pathCoordinates.length > 0) {
-          // Walking dotted path
           const walkPoly = L.polyline(leg.pathCoordinates, {
             color: '#0284c7',
             weight: 4,
-            dashArray: '6, 8',
-            opacity: 0.9,
+            dashArray: '5, 8',
+            opacity: 0.95,
             lineCap: 'round',
           }).addTo(layerGroup);
 
           walkPoly.bindTooltip(
-            `<div class="font-sans text-[11px] font-medium">🚶 ${leg.instructions} (${leg.durationMin}m)</div>`,
+            `<div class="font-sans text-[11px] font-semibold text-slate-800">🚶 ${leg.instructions} (${leg.durationMin}m)</div>`,
             { sticky: true }
           );
 
@@ -168,93 +220,93 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         if (leg.type === 'METRO' && leg.pathCoordinates && leg.pathCoordinates.length > 0) {
           const routeColor = leg.routeColor || '#059669';
 
-          // Outer white casing for high-contrast visibility against roads & satellite
+          // Outer high-contrast casing (white)
           L.polyline(leg.pathCoordinates, {
             color: '#FFFFFF',
-            weight: 10,
+            weight: 9,
             opacity: 0.95,
             lineCap: 'round',
             lineJoin: 'round',
           }).addTo(layerGroup);
 
-          // Inner route polyline
+          // Inner vibrant route polyline
           const transitPoly = L.polyline(leg.pathCoordinates, {
             color: routeColor,
-            weight: 6,
+            weight: 5.5,
             opacity: 1,
             lineCap: 'round',
             lineJoin: 'round',
           }).addTo(layerGroup);
 
           transitPoly.bindTooltip(
-            `<div class="font-sans p-0.5">
-              <div class="font-extrabold text-xs text-slate-900 flex items-center gap-1.5">
-                <span class="px-1.5 py-0.2 rounded text-[10px] text-white" style="background:${routeColor}">
+            `<div class="font-sans p-1">
+              <div class="font-black text-xs text-slate-900 flex items-center gap-1.5">
+                <span class="px-1.5 py-0.5 rounded text-[10px] text-white font-extrabold" style="background:${routeColor}">
                   ${leg.routePublicCode}
                 </span>
                 <span>Metro Express</span>
               </div>
-              <div class="text-[11px] text-slate-600 mt-0.5">Towards ${leg.destination.name}</div>
-              <div class="text-[10px] text-emerald-700 font-semibold mt-0.5">${leg.durationMin} min transit ride</div>
+              <div class="text-[11px] text-slate-600 mt-1">${leg.instructions}</div>
+              <div class="text-[10px] text-emerald-700 font-bold mt-0.5">⏱ ${leg.durationMin} min ride • ${leg.distanceKm} km</div>
             </div>`,
             { sticky: true }
           );
 
           leg.pathCoordinates.forEach((c) => bounds.extend(c));
 
-          // Boarding Station Marker
+          // Boarding Station Badge
           if (leg.origin.lat && leg.origin.lng) {
             const boardIcon = L.divIcon({
               className: 'custom-board-icon',
               html: `
-                <div style="background-color:${routeColor}; width:28px; height:28px; border-radius:50%; border:3px solid white; box-shadow:0 3px 10px rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; color:white; font-size:13px; font-weight:bold;">
-                  🚌
+                <div style="background-color:${routeColor}; width:30px; height:30px; border-radius:50%; border:3px solid white; box-shadow:0 3px 10px rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; color:white; font-size:13px; font-weight:bold;">
+                  🚏
+                </div>
+              `,
+              iconSize: [30, 30],
+              iconAnchor: [15, 15],
+            });
+
+            const boardMarker = L.marker([leg.origin.lat, leg.origin.lng], { icon: boardIcon }).addTo(layerGroup);
+            boardMarker.bindPopup(`
+              <div class="p-1 font-sans">
+                <div class="text-[10px] font-black uppercase tracking-wider text-emerald-700">Board Here</div>
+                <div class="font-bold text-xs text-slate-900 mt-0.5">${leg.origin.name}</div>
+                <div class="text-[11px] text-slate-600 mt-1">Board <span class="font-extrabold text-slate-900">${leg.routePublicCode}</span> towards ${leg.destination.name}</div>
+                <div class="text-[10px] text-slate-500 mt-0.5 font-mono">Departs ~${leg.departureTime}</div>
+              </div>
+            `);
+          }
+
+          // Alighting Station Badge
+          if (leg.destination.lat && leg.destination.lng) {
+            const alightIcon = L.divIcon({
+              className: 'custom-alight-icon',
+              html: `
+                <div style="background-color:#0f172a; width:28px; height:28px; border-radius:50%; border:3px solid white; box-shadow:0 3px 8px rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; color:white; font-size:12px;">
+                  🏁
                 </div>
               `,
               iconSize: [28, 28],
               iconAnchor: [14, 14],
             });
 
-            const boardMarker = L.marker([leg.origin.lat, leg.origin.lng], { icon: boardIcon }).addTo(layerGroup);
-            boardMarker.bindPopup(`
-              <div class="p-1 font-sans">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Board Here</div>
-                <div class="font-bold text-xs text-slate-900 mt-0.5">${leg.origin.name}</div>
-                <div class="text-[11px] text-slate-600 mt-1">Board <span class="font-bold">${leg.routePublicCode}</span> towards ${leg.destination.name}</div>
-                <div class="text-[10px] text-slate-400 mt-1">Departs ${leg.departureTime}</div>
-              </div>
-            `);
-          }
-
-          // Alighting Station Marker
-          if (leg.destination.lat && leg.destination.lng) {
-            const alightIcon = L.divIcon({
-              className: 'custom-alight-icon',
-              html: `
-                <div style="background-color:#0f172a; width:26px; height:26px; border-radius:50%; border:2.5px solid white; box-shadow:0 3px 8px rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; color:white; font-size:12px;">
-                  🏁
-                </div>
-              `,
-              iconSize: [26, 26],
-              iconAnchor: [13, 13],
-            });
-
             const alightMarker = L.marker([leg.destination.lat, leg.destination.lng], { icon: alightIcon }).addTo(layerGroup);
             alightMarker.bindPopup(`
               <div class="p-1 font-sans">
-                <div class="text-[10px] font-bold uppercase tracking-wider text-slate-600">Alight Stop</div>
+                <div class="text-[10px] font-black uppercase tracking-wider text-slate-600">Alight Station</div>
                 <div class="font-bold text-xs text-slate-900 mt-0.5">${leg.destination.name}</div>
-                <div class="text-[11px] text-slate-600 mt-1">Exit Metro · Arrival ~${leg.arrivalTime}</div>
+                <div class="text-[11px] text-slate-600 mt-1">Exit Metro · ETA ~${leg.arrivalTime}</div>
               </div>
             `);
           }
 
-          // Intermediate Stops along the Metro leg
+          // Intermediate Stops
           if (leg.intermediateStops && leg.intermediateStops.length > 0) {
             leg.intermediateStops.forEach((st, idx) => {
               if (st.lat && st.lng) {
                 const stopMarker = L.circleMarker([st.lat, st.lng], {
-                  radius: 5,
+                  radius: 4.5,
                   fillColor: '#FFFFFF',
                   color: routeColor,
                   weight: 2.5,
@@ -266,61 +318,29 @@ export const TransitMap: React.FC<TransitMapProps> = ({
               }
             });
           }
-
-          // Simulated Live bus on this Metro corridor
-          if (leg.pathCoordinates.length > 3) {
-            const midCoord = leg.pathCoordinates[Math.floor(leg.pathCoordinates.length / 2)];
-            const busPulseIcon = L.divIcon({
-              className: 'custom-live-bus',
-              html: `
-                <div style="position:relative; display:flex; align-items:center; justify-content:center;">
-                  <div style="position:absolute; width:36px; height:36px; border-radius:50%; background:${routeColor}; opacity:0.25;" class="pulse-circle"></div>
-                  <div style="background-color:${routeColor}; width:30px; height:30px; border-radius:50%; border:2.5px solid white; box-shadow:0 4px 12px rgba(0,0,0,0.35); display:flex; align-items:center; justify-content:center; color:white; font-size:14px; position:relative; z-index:2;">
-                    🚍
-                  </div>
-                </div>
-              `,
-              iconSize: [36, 36],
-              iconAnchor: [18, 18],
-            });
-
-            const liveBusMarker = L.marker(midCoord, { icon: busPulseIcon }).addTo(layerGroup);
-            liveBusMarker.bindPopup(`
-              <div class="p-1 font-sans">
-                <div class="flex items-center gap-1.5 font-bold text-slate-900 text-xs">
-                  <span class="px-1.5 py-0.5 rounded text-[10px] text-white" style="background:${routeColor}">
-                    ${leg.routePublicCode}
-                  </span>
-                  <span>Bus #WP-NB-4412</span>
-                </div>
-                <div class="text-[11px] text-slate-600 mt-1">Live Speed: 28 km/h • Moderate load</div>
-                <div class="text-[10px] text-emerald-700 font-semibold mt-0.5">🟢 On Time · Approaching next halt</div>
-              </div>
-            `);
-          }
         }
 
         // DRIVING LEG
         if (leg.type === 'DRIVE' && leg.pathCoordinates && leg.pathCoordinates.length > 0) {
           L.polyline(leg.pathCoordinates, {
             color: '#FFFFFF',
-            weight: 10,
+            weight: 9,
             opacity: 0.95,
           }).addTo(layerGroup);
 
           const drivePoly = L.polyline(leg.pathCoordinates, {
-            color: '#D97706',
-            weight: 6,
+            color: '#D97706', // Amber gold
+            weight: 5.5,
             opacity: 0.95,
           }).addTo(layerGroup);
 
-          drivePoly.bindTooltip(`🚗 Driving Route (${leg.distanceKm} km • ${leg.durationMin}m)`, { sticky: true });
+          drivePoly.bindTooltip(`🚗 Arterial Driving Route (${leg.distanceKm} km • ${leg.durationMin}m)`, { sticky: true });
           leg.pathCoordinates.forEach((c) => bounds.extend(c));
         }
       });
     }
 
-    // 2. RENDER DRAGGABLE ORIGIN (PIN A) & DESTINATION (PIN B)
+    // 2. RENDER DRAGGABLE ORIGIN PIN (A) & DESTINATION PIN (B)
     const effectiveOrigin = originCoords || (journey?.legs[0]?.origin ? {
       lat: journey.legs[0].origin.lat || 6.9015,
       lng: journey.legs[0].origin.lng || 79.8608,
@@ -333,34 +353,34 @@ export const TransitMap: React.FC<TransitMapProps> = ({
       name: journey.legs[journey.legs.length - 1].destination.name,
     } : null);
 
-    // Draggable Start/Pick-up Pin (A)
+    // Draggable Pick-up Pin (A)
     if (effectiveOrigin?.lat && effectiveOrigin.lng) {
       const startIcon = L.divIcon({
         className: 'custom-pin-start',
         html: `
           <div style="position:relative; display:flex; align-items:center; justify-content:center;">
-            <div style="background-color:#059669; width:36px; height:36px; border-radius:50%; border:3px solid white; box-shadow:0 4px 12px rgba(5,150,105,0.4); display:flex; align-items:center; justify-content:center; color:white; font-size:14px; font-weight:900; cursor:grab; position:relative; z-index:2;">
+            <div style="background-color:#059669; width:34px; height:34px; border-radius:50%; border:3px solid white; box-shadow:0 4px 14px rgba(5,150,105,0.45); display:flex; align-items:center; justify-content:center; color:white; font-size:14px; font-weight:900; cursor:grab; position:relative; z-index:2;">
               A
-              <div style="position:absolute; bottom:-7px; left:13px; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:7px solid #059669;"></div>
+              <div style="position:absolute; bottom:-7px; left:12px; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:7px solid #059669;"></div>
             </div>
           </div>
         `,
-        iconSize: [36, 42],
-        iconAnchor: [18, 40],
+        iconSize: [34, 40],
+        iconAnchor: [17, 38],
       });
 
       const startMarker = L.marker([effectiveOrigin.lat, effectiveOrigin.lng], {
         icon: startIcon,
         draggable: true,
-        title: 'Pick-up point (A) - Drag to adjust location',
+        title: 'Pick-up point (A) - Drag to reposition',
       }).addTo(layerGroup);
 
       startMarker.bindPopup(`
         <div class="p-1 font-sans">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Pick-up Location (A)</div>
+          <div class="text-[10px] font-black uppercase tracking-wider text-emerald-700">Pick-up Location (A)</div>
           <div class="font-bold text-xs text-slate-900 mt-0.5">${effectiveOrigin.name}</div>
           <div class="text-[10px] text-slate-500 mt-1 font-mono">${effectiveOrigin.lat.toFixed(4)}, ${effectiveOrigin.lng.toFixed(4)}</div>
-          <div class="text-[10px] text-emerald-800 font-semibold mt-1">💡 Drag pin anywhere on map to reposition</div>
+          <div class="text-[10px] text-emerald-700 font-semibold mt-1">💡 Drag pin to reposition anywhere</div>
         </div>
       `);
 
@@ -375,34 +395,34 @@ export const TransitMap: React.FC<TransitMapProps> = ({
       bounds.extend([effectiveOrigin.lat, effectiveOrigin.lng]);
     }
 
-    // Draggable Drop-off/Destination Pin (B)
+    // Draggable Drop-off Pin (B)
     if (effectiveDest?.lat && effectiveDest.lng) {
       const endIcon = L.divIcon({
         className: 'custom-pin-end',
         html: `
           <div style="position:relative; display:flex; align-items:center; justify-content:center;">
-            <div style="background-color:#E11D48; width:36px; height:36px; border-radius:50%; border:3px solid white; box-shadow:0 4px 12px rgba(225,29,72,0.4); display:flex; align-items:center; justify-content:center; color:white; font-size:14px; font-weight:900; cursor:grab; position:relative; z-index:2;">
+            <div style="background-color:#E11D48; width:34px; height:34px; border-radius:50%; border:3px solid white; box-shadow:0 4px 14px rgba(225,29,72,0.45); display:flex; align-items:center; justify-content:center; color:white; font-size:14px; font-weight:900; cursor:grab; position:relative; z-index:2;">
               B
-              <div style="position:absolute; bottom:-7px; left:13px; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:7px solid #E11D48;"></div>
+              <div style="position:absolute; bottom:-7px; left:12px; width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-top:7px solid #E11D48;"></div>
             </div>
           </div>
         `,
-        iconSize: [36, 42],
-        iconAnchor: [18, 40],
+        iconSize: [34, 40],
+        iconAnchor: [17, 38],
       });
 
       const endMarker = L.marker([effectiveDest.lat, effectiveDest.lng], {
         icon: endIcon,
         draggable: true,
-        title: 'Drop-off point (B) - Drag to adjust location',
+        title: 'Drop-off point (B) - Drag to reposition',
       }).addTo(layerGroup);
 
       endMarker.bindPopup(`
         <div class="p-1 font-sans">
-          <div class="text-[10px] font-bold uppercase tracking-wider text-rose-700">Drop-off Location (B)</div>
+          <div class="text-[10px] font-black uppercase tracking-wider text-rose-700">Drop-off Location (B)</div>
           <div class="font-bold text-xs text-slate-900 mt-0.5">${effectiveDest.name}</div>
           <div class="text-[10px] text-slate-500 mt-1 font-mono">${effectiveDest.lat.toFixed(4)}, ${effectiveDest.lng.toFixed(4)}</div>
-          <div class="text-[10px] text-rose-800 font-semibold mt-1">💡 Drag pin anywhere on map to reposition</div>
+          <div class="text-[10px] text-rose-700 font-semibold mt-1">💡 Drag pin to reposition anywhere</div>
         </div>
       `);
 
@@ -417,7 +437,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
       bounds.extend([effectiveDest.lat, effectiveDest.lng]);
     }
 
-    // 3. RENDER ALL CORRIDORS IF OVERLAY TOGGLED OR ACTIVE ROUTE SPECIFIED
+    // 3. RENDER ALL CORRIDORS VIA ROAD-SNAPPED GEOMETRIES
     const showCorridors = activeRouteId || networkOverlayActive;
     if (showCorridors) {
       const routesToDraw = activeRouteId
@@ -425,36 +445,62 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         : SEED_ROUTES;
 
       routesToDraw.forEach((route) => {
+        const geom = CORRIDOR_GEOMETRIES[route.id];
+        const waypoints = geom ? geom.roadWaypoints : [];
+
+        if (waypoints.length > 1) {
+          // Outer white casing
+          L.polyline(waypoints, {
+            color: '#FFFFFF',
+            weight: activeRouteId === route.id ? 8 : 5,
+            opacity: 0.9,
+          }).addTo(layerGroup);
+
+          // Corridor road polyline
+          const poly = L.polyline(waypoints, {
+            color: route.color,
+            weight: activeRouteId === route.id ? 5.5 : 3.5,
+            opacity: activeRouteId && activeRouteId !== route.id ? 0.35 : 0.85,
+          }).addTo(layerGroup);
+
+          poly.bindTooltip(`Metro ${route.publicCode}: ${route.nameEn}`, {
+            sticky: true,
+            className: 'text-xs font-bold',
+          });
+
+          poly.on('click', () => {
+            if (onSelectRoute) onSelectRoute(route.id);
+          });
+
+          waypoints.forEach((pt) => bounds.extend(pt));
+        }
+
+        // Render station dots for this corridor
         const rStops = SEED_ROUTE_STOPS.filter(
           (rs) => rs.routeId === route.id && rs.directionId === 0
-        ).sort((a, b) => a.stopSequence - b.stopSequence);
+        );
 
-        const coords: Array<[number, number]> = [];
         rStops.forEach((rs) => {
           const st = SEED_STOPS.find((s) => s.id === rs.stopId);
           if (st && st.lat !== null && st.lng !== null) {
-            coords.push([st.lat, st.lng]);
-            bounds.extend([st.lat, st.lng]);
-
-            // Draw Stop Marker
             const isSelected = selectedStopId === st.id;
             const stopMarker = L.circleMarker([st.lat, st.lng], {
               radius: isSelected ? 8 : 4.5,
               fillColor: isSelected ? '#F59E0B' : '#FFFFFF',
               color: route.color,
-              weight: isSelected ? 3.5 : 2,
+              weight: isSelected ? 3 : 2,
               fillOpacity: 1,
             }).addTo(layerGroup);
 
             stopMarker.bindPopup(`
-              <div class="p-1 min-w-[170px] font-sans">
-                <div class="font-bold text-slate-900 text-xs">${st.nameEn}</div>
+              <div class="p-1 min-w-[180px] font-sans">
+                <div class="font-extrabold text-slate-900 text-xs">${st.nameEn}</div>
                 <div class="text-[10px] text-slate-500">${st.nameSi || ''}</div>
                 <div class="mt-1 flex items-center gap-1.5">
-                  <span class="px-2 py-0.5 rounded text-[10px] font-extrabold text-white" style="background-color: ${route.color}">
+                  <span class="px-2 py-0.5 rounded text-[10px] font-black text-white" style="background-color: ${route.color}">
                     ${route.publicCode}
                   </span>
-                  <span class="text-[10px] text-slate-400">Metro Stop</span>
+                  <span class="text-[10px] text-slate-500 font-semibold">${st.locationType}</span>
                 </div>
                 <div class="mt-2 flex items-center gap-1.5 pt-1.5 border-t border-slate-100">
                   <button id="quick-origin-${st.id}" class="px-2 py-0.5 rounded bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[10px] font-bold">
@@ -483,27 +529,10 @@ export const TransitMap: React.FC<TransitMapProps> = ({
             });
           }
         });
-
-        if (coords.length > 1) {
-          const poly = L.polyline(coords, {
-            color: route.color,
-            weight: activeRouteId === route.id ? 7 : 3.5,
-            opacity: activeRouteId && activeRouteId !== route.id ? 0.35 : 0.75,
-          }).addTo(layerGroup);
-
-          poly.bindTooltip(`Metro ${route.publicCode}: ${route.nameEn}`, {
-            sticky: true,
-            className: 'text-xs font-semibold',
-          });
-
-          poly.on('click', () => {
-            if (onSelectRoute) onSelectRoute(route.id);
-          });
-        }
       });
     }
 
-    // 4. RENDER LIVE VEHICLES FLEET IF REQUESTED
+    // 4. RENDER LIVE VEHICLES FLEET
     if (showLiveVehicles && liveVehicles.length > 0) {
       liveVehicles.forEach((veh) => {
         if (!veh.currentLat || !veh.currentLng) return;
@@ -511,7 +540,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         const busIcon = L.divIcon({
           className: 'custom-bus-marker',
           html: `
-            <div style="background-color:${veh.routeColor}; width:30px; height:30px; border-radius:50%; border:2px solid white; box-shadow:0 3px 8px rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; color:white; font-size:13px; position:relative;">
+            <div style="background-color:${veh.routeColor}; width:30px; height:30px; border-radius:50%; border:2.5px solid white; box-shadow:0 3px 8px rgba(0,0,0,0.3); display:flex; align-items:center; justify-content:center; color:white; font-size:13px; position:relative;">
               🚌
               <div style="position:absolute; bottom:-2px; right:-2px; background:#10B981; width:8px; height:8px; border-radius:50%; border:1.5px solid white;"></div>
             </div>
@@ -522,22 +551,22 @@ export const TransitMap: React.FC<TransitMapProps> = ({
 
         const vMarker = L.marker([veh.currentLat, veh.currentLng], { icon: busIcon }).addTo(layerGroup);
         vMarker.bindPopup(`
-          <div class="p-1 min-w-[160px] font-sans">
-            <div class="flex items-center gap-1.5 font-bold text-slate-800 text-xs">
+          <div class="p-1 min-w-[170px] font-sans">
+            <div class="flex items-center gap-1.5 font-extrabold text-slate-800 text-xs">
               <span class="px-1.5 py-0.5 rounded text-[10px] text-white" style="background-color:${veh.routeColor}">
                 ${veh.routeCode}
               </span>
               <span>${veh.vehicleNumber}</span>
             </div>
             <div class="text-[11px] text-slate-600 mt-1">${veh.headsign}</div>
-            <div class="text-[11px] text-slate-500 mt-0.5">Next Stop: <strong class="text-slate-800">${veh.nextStopName}</strong></div>
-            <div class="text-[11px] text-slate-500">Speed: ${veh.speedKmh} km/h • ${veh.delayMinutes <= 0 ? '<span class="text-emerald-600 font-bold">On time</span>' : `<span class="text-amber-600 font-bold">+${veh.delayMinutes}m</span>`}</div>
+            <div class="text-[11px] text-slate-500 mt-0.5">Next Halt: <strong class="text-slate-800">${veh.nextStopName}</strong></div>
+            <div class="text-[11px] text-slate-500">Speed: ${veh.speedKmh} km/h • ${veh.delayMinutes <= 0 ? '<span class="text-emerald-600 font-bold">On time</span>' : `<span class="text-amber-600 font-bold">+${veh.delayMinutes}m delay</span>`}</div>
           </div>
         `);
       });
     }
 
-    // AUTO-FIT BOUNDS SO ROUTE IS IMMEDIATELY VISIBLE
+    // AUTO-FIT BOUNDS IF NOT PICKING
     if (bounds.isValid() && !pickingMode) {
       map.fitBounds(bounds, {
         padding: [45, 45],
@@ -574,15 +603,15 @@ export const TransitMap: React.FC<TransitMapProps> = ({
       }
     }
 
-    map.setView([6.9147, 79.885], 12);
+    map.setView([6.9147, 79.875], 12);
   };
 
   return (
-    <div className={`relative ${className}`}>
+    <div className={`relative ${className} ${isFullscreen ? 'fixed inset-0 z-[2000] bg-white' : ''}`}>
       {/* Interactive Map Canvas */}
       <div ref={mapContainerRef} className="h-full w-full" />
 
-      {/* Floating Mode Banner when Picking Location on Map */}
+      {/* Floating Picking Banner */}
       {pickingMode && (
         <div className="absolute top-3 left-3 right-3 sm:left-1/2 sm:-translate-x-1/2 sm:max-w-md z-[1000] animate-in fade-in slide-in-from-top-3 duration-200">
           <div className="bg-slate-900/95 text-white backdrop-blur-md px-4 py-3 rounded-2xl shadow-2xl border border-slate-700 flex items-center justify-between gap-3 text-xs">
@@ -592,7 +621,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
                 <div className="font-extrabold text-sm">
                   {pickingMode === 'origin' ? 'Select Pick-up Point (A)' : 'Select Drop-off Point (B)'}
                 </div>
-                <div className="text-[11px] text-slate-300">Click anywhere on the map to set location</div>
+                <div className="text-[11px] text-slate-300">Click anywhere on the map to place location pin</div>
               </div>
             </div>
             {onCancelPickingMode && (
@@ -608,14 +637,14 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         </div>
       )}
 
-      {/* Floating Route Summary Overlay on Map when Journey is active */}
+      {/* Floating Route Summary Overlay */}
       {journey && (
-        <div className="absolute top-3 left-3 z-[990] max-w-xs sm:max-w-sm pointer-events-auto">
+        <div className="absolute top-3 left-3 z-[990] max-w-[calc(100%-4rem)] sm:max-w-sm pointer-events-auto">
           <div className="bg-white/95 backdrop-blur-md px-3.5 py-2.5 rounded-2xl shadow-lg border border-slate-200/90 text-xs space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span
-                  className="px-2 py-0.5 rounded font-extrabold text-[11px] text-white shadow-2xs"
+                  className="px-2 py-0.5 rounded font-black text-[11px] text-white shadow-2xs"
                   style={{
                     backgroundColor:
                       journey.mode === 'DRIVING'
@@ -625,7 +654,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
                 >
                   {journey.mode === 'DRIVING' ? 'CAR' : journey.legs.find((l) => l.type === 'METRO')?.routePublicCode || 'METRO'}
                 </span>
-                <span className="font-extrabold text-slate-900 text-sm">
+                <span className="font-black text-slate-900 text-sm">
                   {formatDuration(journey.totalDurationMin)}
                 </span>
                 <span className="text-slate-400 text-[11px]">
@@ -665,7 +694,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         </div>
       )}
 
-      {/* Floating Map Utility Action Bar */}
+      {/* Floating Action Bar (Right side) */}
       <div className="absolute top-3 right-3 z-[990] flex flex-col gap-2">
         {/* GPS Current Location Button */}
         {onGpsRequest && (
@@ -715,7 +744,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
           <Compass className="w-4 h-4" />
         </button>
 
-        {/* Reset / Fit Route Button */}
+        {/* Reset / Fit Route Viewport */}
         <button
           onClick={handleResetToRoute}
           className="p-2.5 rounded-xl bg-white/95 hover:bg-white text-slate-700 hover:text-slate-900 shadow-md backdrop-blur-xs border border-slate-200 transition-all active:scale-95 flex items-center justify-center"
@@ -724,7 +753,7 @@ export const TransitMap: React.FC<TransitMapProps> = ({
           <Crosshair className="w-4 h-4" />
         </button>
 
-        {/* Toggle All Corridors Overlay */}
+        {/* Toggle 7 Metro Corridors Network Overlay */}
         <button
           onClick={() => setNetworkOverlayActive(!networkOverlayActive)}
           className={`p-2.5 rounded-xl shadow-md backdrop-blur-xs border transition-all active:scale-95 flex items-center justify-center ${
@@ -736,11 +765,78 @@ export const TransitMap: React.FC<TransitMapProps> = ({
         >
           <Layers className="w-4 h-4" />
         </button>
+
+        {/* Basemap Switcher Menu Button */}
+        <div className="relative">
+          <button
+            onClick={() => setShowLayerMenu(!showLayerMenu)}
+            className="p-2.5 rounded-xl bg-white/95 hover:bg-white text-slate-700 hover:text-slate-900 shadow-md backdrop-blur-xs border border-slate-200 transition-all active:scale-95 flex items-center justify-center"
+            title="Switch Map Style"
+          >
+            {currentBasemap === 'dark' ? <Moon className="w-4 h-4 text-indigo-600" /> : <Sun className="w-4 h-4 text-amber-500" />}
+          </button>
+
+          {showLayerMenu && (
+            <div className="absolute right-0 top-11 z-[1010] bg-white/95 backdrop-blur-md rounded-2xl shadow-2xl border border-slate-200 p-2 w-44 space-y-1 text-xs animate-in fade-in slide-in-from-top-2">
+              <div className="text-[10px] font-bold text-slate-400 px-2 py-1 uppercase tracking-wider">
+                Map Basemap
+              </div>
+              <button
+                onClick={() => handleChangeBasemap('positron')}
+                className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center justify-between ${
+                  currentBasemap === 'positron' ? 'bg-emerald-50 text-emerald-800 font-bold' : 'hover:bg-slate-100 text-slate-700'
+                }`}
+              >
+                <span>Clean Transit</span>
+                {currentBasemap === 'positron' && <Check className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                onClick={() => handleChangeBasemap('osm')}
+                className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center justify-between ${
+                  currentBasemap === 'osm' ? 'bg-emerald-50 text-emerald-800 font-bold' : 'hover:bg-slate-100 text-slate-700'
+                }`}
+              >
+                <span>Standard Road</span>
+                {currentBasemap === 'osm' && <Check className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                onClick={() => handleChangeBasemap('dark')}
+                className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center justify-between ${
+                  currentBasemap === 'dark' ? 'bg-emerald-50 text-emerald-800 font-bold' : 'hover:bg-slate-100 text-slate-700'
+                }`}
+              >
+                <span>Dark Commuter</span>
+                {currentBasemap === 'dark' && <Check className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                onClick={() => handleChangeBasemap('satellite')}
+                className={`w-full text-left px-2.5 py-1.5 rounded-xl flex items-center justify-between ${
+                  currentBasemap === 'satellite' ? 'bg-emerald-50 text-emerald-800 font-bold' : 'hover:bg-slate-100 text-slate-700'
+                }`}
+              >
+                <span>Satellite Aerial</span>
+                {currentBasemap === 'satellite' && <Check className="w-3.5 h-3.5" />}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Fullscreen Map Toggle */}
+        <button
+          onClick={() => {
+            setIsFullscreen(!isFullscreen);
+            setTimeout(() => mapInstanceRef.current?.invalidateSize(), 200);
+          }}
+          className="p-2.5 rounded-xl bg-white/95 hover:bg-white text-slate-700 hover:text-slate-900 shadow-md backdrop-blur-xs border border-slate-200 transition-all active:scale-95 flex items-center justify-center"
+          title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen Map'}
+        >
+          {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+        </button>
       </div>
 
       {/* Dragging hint at bottom-left */}
-      <div className="absolute bottom-2 left-2 z-[990] bg-slate-900/80 text-white backdrop-blur-xs px-2.5 py-1 rounded-lg shadow-xs text-[10px] pointer-events-none hidden sm:flex items-center gap-1.5">
-        <span>📍 Drag Pin A or Pin B anywhere on map to adjust locations</span>
+      <div className="absolute bottom-2 left-2 z-[990] bg-slate-900/85 text-white backdrop-blur-xs px-3 py-1.5 rounded-xl shadow-xs text-[11px] pointer-events-none hidden sm:flex items-center gap-1.5">
+        <span>📍 Drag Pin A or Pin B anywhere on map to reposition route</span>
       </div>
     </div>
   );

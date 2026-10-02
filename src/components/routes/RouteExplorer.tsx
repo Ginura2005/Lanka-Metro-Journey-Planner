@@ -33,6 +33,7 @@ export const RouteExplorer: React.FC<RouteExplorerProps> = ({
   const [selectedRouteId, setSelectedRouteId] = useState<string>(routes[0]?.id || 'lmt_cm01');
   const [searchQuery, setSearchQuery] = useState('');
   const [directionId, setDirectionId] = useState<0 | 1>(0);
+  const [mobileTab, setMobileTab] = useState<'routes' | 'details'>('routes');
 
   const selectedRoute = routes.find((r) => r.id === selectedRouteId) || routes[0];
 
@@ -54,7 +55,7 @@ export const RouteExplorer: React.FC<RouteExplorerProps> = ({
   );
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-5">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -84,17 +85,46 @@ export const RouteExplorer: React.FC<RouteExplorerProps> = ({
         </div>
       </div>
 
+      {/* Mobile Segmented Switcher (< lg) */}
+      <div className="lg:hidden flex items-center p-1 bg-slate-200/80 rounded-2xl">
+        <button
+          type="button"
+          onClick={() => setMobileTab('routes')}
+          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all ${
+            mobileTab === 'routes' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+          }`}
+        >
+          All Corridors ({filteredRoutes.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileTab('details')}
+          className={`flex-1 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 ${
+            mobileTab === 'details' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+          }`}
+        >
+          <span
+            className="w-2.5 h-2.5 rounded-full shadow-2xs"
+            style={{ backgroundColor: selectedRoute.color }}
+          ></span>
+          <span>{selectedRoute.publicCode} Details & Map</span>
+        </button>
+      </div>
+
       {/* Main Two Column Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Left Column: Route List Cards */}
-        <div className="lg:col-span-5 space-y-3">
+        <div className={`lg:col-span-5 space-y-3 ${mobileTab === 'details' ? 'hidden lg:block' : 'block'}`}>
           {filteredRoutes.map((route) => {
             const isSelected = route.id === selectedRoute.id;
 
             return (
               <div
                 key={route.id}
-                onClick={() => setSelectedRouteId(route.id)}
+                onClick={() => {
+                  setSelectedRouteId(route.id);
+                  setMobileTab('details');
+                }}
                 className={`p-4 rounded-2xl border transition-all cursor-pointer ${
                   isSelected
                     ? 'border-blue-600 bg-blue-50/70 shadow-sm ring-2 ring-blue-500/20'
@@ -150,7 +180,21 @@ export const RouteExplorer: React.FC<RouteExplorerProps> = ({
         </div>
 
         {/* Right Column: Route Details & Map */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className={`lg:col-span-7 space-y-4 ${mobileTab === 'routes' ? 'hidden lg:block' : 'block'}`}>
+          {/* Mobile Back Button */}
+          <div className="lg:hidden flex items-center justify-between pb-1">
+            <button
+              type="button"
+              onClick={() => setMobileTab('routes')}
+              className="flex items-center gap-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-xl border border-blue-200 transition-colors"
+            >
+              <span>← All Corridors</span>
+            </button>
+            <span className="text-[11px] text-slate-400 font-semibold">
+              Viewing {selectedRoute.publicCode}
+            </span>
+          </div>
+
           {/* Route Hero Card */}
           <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
